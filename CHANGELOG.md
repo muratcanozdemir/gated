@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.2.0](https://github.com/muratcanozdemir/gated/compare/v1.1.1...v1.2.0) (2026-12-01)
+
+
+### Features
+
+* **policy:** accept an unapproved license for one package with an expiring waiver ([de21f3c](https://github.com/muratcanozdemir/gated/commit/de21f3ce2497f7294606a3973612bdb41de7d46b))
+* **policy:** record a license read by hand for package versions the scanner finds none in ([7f72e30](https://github.com/muratcanozdemir/gated/commit/7f72e30eae1ad40f751bbf463d8099b8a34a75a5))
+
 ## [1.1.1](https://github.com/muratcanozdemir/gated/compare/v1.1.0...v1.1.1) (2026-11-27)
 
 
