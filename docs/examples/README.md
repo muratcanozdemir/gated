@@ -3,7 +3,8 @@
 Copy-pasteable policy data for gated. Each file is a complete JSON object
 that is merged into the daemon's `data.json`; see the
 [Waivers](https://github.com/muratcanozdemir/gated#waivers) and
-[License waivers](https://github.com/muratcanozdemir/gated#license-waivers)
+[License waivers](https://github.com/muratcanozdemir/gated#license-waivers) and
+[Reviewed licenses](https://github.com/muratcanozdemir/gated#reviewed-licenses)
 sections for what every field means.
 
 | File | What it shows |
@@ -12,6 +13,10 @@ sections for what every field means.
 | [`waivers/several-ecosystems.json`](waivers/several-ecosystems.json) | Several waivers: PyPI, Maven (`groupId:artifactId`), and one for every package |
 | [`waivers/dependency.json`](waivers/dependency.json) | A vulnerability in a dependency (gopls and golang.org/x/net) |
 | [`waivers/license.json`](waivers/license.json) | An unapproved license (GPL-3.0-or-later) accepted for one PyPI package |
+| [`license-reviewed.json`](license-reviewed.json) | A license read by hand for one Go module version the scanner finds no license in |
+
+The steps below are the same for every file; a reviewed license has no
+`expires`, and a new version of the package needs adding to its `versions`.
 
 ## Adding a waiver
 
@@ -55,8 +60,8 @@ gated -validate -config ~/.config/gated/config.yaml    # system: /etc/gated/conf
 
 It prints `config and policies OK` even if a waiver is broken. Look above
 that line for `WARN` lines saying `expired on`, `has no valid "expires"
-date`, `has no "licenses" list` or `names blocked license`: those waivers do
-nothing.
+date`, `has no "licenses" list`, `names blocked license` or `needs a
+"license" and a "versions" list`: those entries do nothing.
 
 ### 3. Reload the daemon
 
