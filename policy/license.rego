@@ -24,6 +24,18 @@ package gate
 #       "expires":  "2027-06-01"               # required, YYYY-MM-DD (UTC, exclusive)
 #     }
 #   }
+#
+# Reviewed packages: data.license_reviewed records a license a person read
+# where the scanner detects none (a LICENSE file it cannot classify). It
+# lifts only the no-license deny, and only for the versions reviewed:
+#
+#   "license_reviewed": {
+#     "go/github.com/modelcontextprotocol/go-sdk": {
+#       "license":  "Apache-2.0 AND MIT",      # required: what the files say
+#       "versions": ["v1.8.0"],                # required: the versions read
+#       "reason":   "LICENSE has a relicensing preamble the scanner cannot classify"
+#     }
+#   }
 
 import rego.v1
 
@@ -62,6 +74,7 @@ deny contains msg if {
 deny contains msg if {
 	count(licenses) == 0
 	pkg.name != "unresolved"
+	not license_reviewed
 	msg := sprintf("no license detected for %s — manual review required", [pkg_ref])
 }
 
@@ -138,4 +151,24 @@ waiver_problems contains msg if {
 	some id in waiver.licenses
 	blocked_license(id)
 	msg := sprintf("license waiver for %s names blocked license %s: a blocked license is never waived", [ref, id])
+}
+
+# A person reviewed this version's license (see header).
+license_reviewed if {
+	some ref, review in cfg_license_reviewed
+	pkg_is(ref)
+	review_valid(review)
+	pkg.version in review.versions
+}
+
+review_valid(review) if {
+	is_string(review.license)
+	trim_space(review.license) != ""
+	is_array(review.versions)
+}
+
+waiver_problems contains msg if {
+	some ref, review in cfg_license_reviewed
+	not review_valid(review)
+	msg := sprintf("license review for %s needs a \"license\" and a \"versions\" list: ignored", [ref])
 }
