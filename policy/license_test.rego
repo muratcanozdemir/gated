@@ -196,3 +196,47 @@ test_license_waiver_without_licenses_ignored if {
 	gate.waiver_problems == {"license waiver for pypi/somepkg has no \"licenses\" list: ignored"} with data.license_waivers as waivers
 		with time.now_ns as lic_now
 }
+
+# --- reviewed licenses ---
+
+go_input(version, licenses) := {
+	"package": {"ecosystem": "go", "name": "github.com/acme/mod", "version": version},
+	"licenses": licenses,
+}
+
+review(extra) := object.union({"license": "Apache-2.0 AND MIT", "versions": ["v1.8.0"], "reason": "read by hand"}, extra)
+
+test_reviewed_version_allowed if {
+	count(gate.deny) == 0 with input as go_input("v1.8.0", [])
+		with data.license_reviewed as {"go/github.com/acme/mod": review({})}
+}
+
+test_unreviewed_version_denied if {
+	gate.deny == {"no license detected for github.com/acme/mod@v1.9.0 — manual review required"} with input as go_input("v1.9.0", [])
+		with data.license_reviewed as {"go/github.com/acme/mod": review({})}
+}
+
+test_review_only_for_its_package if {
+	count(gate.deny) == 1 with input as go_input("v1.8.0", [])
+		with data.license_reviewed as {"go/github.com/acme/other": review({})}
+}
+
+# A review lifts only the no-license deny: a detected license is still checked.
+test_review_does_not_approve_detected_license if {
+	count(gate.deny) == 1 with input as go_input("v1.8.0", ["GPL-3.0-only"])
+		with data.license_reviewed as {"go/github.com/acme/mod": review({})}
+}
+
+test_review_without_versions_ignored if {
+	reviews := {"go/github.com/acme/mod": object.remove(review({}), ["versions"])}
+	count(gate.deny) == 1 with input as go_input("v1.8.0", [])
+		with data.license_reviewed as reviews
+	gate.waiver_problems == {"license review for go/github.com/acme/mod needs a \"license\" and a \"versions\" list: ignored"} with data.license_reviewed as reviews
+}
+
+test_review_without_license_ignored if {
+	reviews := {"go/github.com/acme/mod": review({"license": " "})}
+	count(gate.deny) == 1 with input as go_input("v1.8.0", [])
+		with data.license_reviewed as reviews
+	count(gate.waiver_problems) == 1 with data.license_reviewed as reviews
+}

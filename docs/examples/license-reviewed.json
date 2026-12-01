@@ -1,0 +1,9 @@
+{
+  "license_reviewed": {
+    "go/github.com/modelcontextprotocol/go-sdk": {
+      "license": "Apache-2.0 AND MIT (docs CC-BY-4.0)",
+      "versions": ["v1.8.0"],
+      "reason": "LICENSE has a relicensing preamble the scanner cannot classify; reviewed by J. Doe (LEGAL-57)"
+    }
+  }
+}

@@ -102,6 +102,17 @@ allowed_piped() {
 	check "$label: no hang (<= ${max}s)" "$(le "$SECS" "$max")" "${SECS}s rc=$RC"
 }
 
+# policy_set LABEL JQ: edit this run's data.json ($exp: a date a year
+# ahead), reload the daemon, and check that the reload completed.
+policy_set() {
+	local data="$RUN_DIR/policy/data.json" i
+	jq --arg exp "$(date -u -d '+1 year' +%F)" "$2" "$data" > "$data.new" && mv "$data.new" "$data"
+	since_now
+	systemctl --user kill -s HUP "$UNIT"
+	for ((i = 0; i < 60; i++)); do journal | tail -n +"$((SINCE + 1))" | grep -q 'policy reload complete' && break; sleep 0.5; done
+	check "$1: daemon reloaded" "$(journal | tail -n +"$((SINCE + 1))" | grep -q 'policy reload complete' && echo 1 || echo 0)" ""
+}
+
 one_run() {
 	local n=$1
 	RUN_DIR="$RIDE_DIR/run$n"
@@ -166,14 +177,8 @@ EOF
 		# A license waiver lets in an unapproved license for one package,
 		# once the daemon reloads.
 		denied_piped "uv ansible-core 2.22.1 (GPL-3.0-or-later)" ansible-core 2.22.1 60 "${uvi[@]}" --no-deps --target t6 'ansible-core==2.22.1'
-		local policy_data="$RUN_DIR/policy/data.json"
-		jq --arg exp "$(date -u -d '+1 year' +%F)" \
-			'.license_waivers["pypi/ansible-core"] = {licenses: ["GPL-3.0-or-later"], reason: "ride", expires: $exp}' \
-			"$policy_data" > "$policy_data.new" && mv "$policy_data.new" "$policy_data"
-		since_now
-		systemctl --user kill -s HUP "$UNIT"
-		for ((i = 0; i < 60; i++)); do journal | tail -n +"$((SINCE + 1))" | grep -q 'policy reload complete' && break; sleep 0.5; done
-		check "license waiver: daemon reloaded" "$(journal | tail -n +"$((SINCE + 1))" | grep -q 'policy reload complete' && echo 1 || echo 0)" ""
+		policy_set "license waiver" \
+			'.license_waivers["pypi/ansible-core"] = {licenses: ["GPL-3.0-or-later"], reason: "ride", expires: $exp}'
 		allowed_piped "uv ansible-core 2.22.1, license waived" ansible-core 2.22.1 60 "${uvi[@]}" --no-deps --target t7 'ansible-core==2.22.1'
 	else
 		results+=("skip  uv not installed")
@@ -193,6 +198,14 @@ EOF
 			go mod download github.com/segmentio/encoding@v0.5.4
 		# Its go.mod requires a vulnerable golang.org/x/net: the denial names
 		# x/net and x/net's fix, not a gin release that does not exist.
+		# Its LICENSE file has a preamble the scanner cannot classify: denied
+		# for no license until a person's review is recorded for the version.
+		denied_piped "go mcp go-sdk v1.8.0 (no license detected)" github.com/modelcontextprotocol/go-sdk v1.8.0 30 \
+			go mod download github.com/modelcontextprotocol/go-sdk@v1.8.0
+		policy_set "license review" \
+			'.license_reviewed["go/github.com/modelcontextprotocol/go-sdk"] = {license: "Apache-2.0 AND MIT", versions: ["v1.8.0"], reason: "ride"}'
+		allowed_piped "go mcp go-sdk v1.8.0, license reviewed" github.com/modelcontextprotocol/go-sdk v1.8.0 30 \
+			go mod download github.com/modelcontextprotocol/go-sdk@v1.8.0
 		denied_piped "go gin v1.9.0 (vulnerable dependency)" github.com/gin-gonic/gin v1.9.0 30 go mod download github.com/gin-gonic/gin@v1.9.0
 		check "go gin v1.9.0: names the dependency and its fix" \
 			"$(grep -q 'in golang.org/x/net@[^ ]* (a dependency of github.com/gin-gonic/gin@v1.9.0) — upgrade golang.org/x/net to ' "$OUT" && echo 1 || echo 0)" ""

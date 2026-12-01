@@ -109,6 +109,10 @@ default cfg_license_waivers := {}
 
 cfg_license_waivers := data.license_waivers
 
+default cfg_license_reviewed := {}
+
+cfg_license_reviewed := data.license_reviewed
+
 default cfg_require_clean_scan := false
 
 cfg_require_clean_scan := data.require_clean_scan

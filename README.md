@@ -302,6 +302,51 @@ code, so legal approves GPL-3.0-or-later for it, and only for it:
   `gated -validate`, reload the daemon (see
   [Applying and checking waivers](#applying-and-checking-waivers)).
 
+#### Reviewed licenses
+
+Some packages have a license the scanner cannot read: a LICENSE file with a
+preamble, or one that combines several licenses. They are denied with `no
+license detected … manual review required`. Once a person has read the files,
+record the result in `license_reviewed`, keyed by package. A ready-to-merge
+file is in
+[`docs/examples/license-reviewed.json`](https://github.com/muratcanozdemir/gated/tree/main/docs/examples/license-reviewed.json).
+
+`go mod download github.com/modelcontextprotocol/go-sdk@v1.8.0` is denied:
+
+```
+no license detected for github.com/modelcontextprotocol/go-sdk@v1.8.0 — manual review required
+```
+
+Its LICENSE file opens with a note on relicensing, which the scanner cannot
+classify. A person reads it and records the outcome for
+the version they read:
+
+```json
+"license_reviewed": {
+  "go/github.com/modelcontextprotocol/go-sdk": {
+    "license": "Apache-2.0 AND MIT (docs CC-BY-4.0)",
+    "versions": ["v1.8.0"],
+    "reason": "LICENSE has a relicensing preamble the scanner cannot classify; reviewed by J. Doe (LEGAL-57)"
+  }
+}
+```
+
+| Field | Required | Meaning |
+|-------|----------|---------|
+| `license` | yes | What the files say, in words or SPDX; for the next reader, not checked. |
+| `versions` | yes | The versions whose files were read, exactly as the denial prints them (Go: `v1.8.0`). |
+| `reason` | no, but write one | Why the scanner missed it, who reviewed it. |
+
+- It lifts only the `no license detected` deny, and only for the listed
+  versions: a new version is denied until someone reads its files and adds it.
+  It does not expire, because it is about files that do not change.
+- If the scanner does detect a license, the entry does nothing: the detected
+  license is checked as usual, and a waiver is the way to accept it.
+- The key is `<ecosystem>/<name>`, as for license waivers.
+- An entry without a `license` or a `versions` list is ignored and logged as a
+  warning at startup, on reload and by `gated -validate`.
+- Apply it like a waiver: edit `data.json`, `gated -validate`, reload.
+
 ### vulnerability.rego
 
 Severity-gated with nuance:
