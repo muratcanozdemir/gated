@@ -12,6 +12,18 @@ package gate
 # SPDX identifiers are compared case-insensitively.
 #
 # No detected license at all is a deny: unknown obligation, unacceptable risk.
+#
+# Waivers: data.license_waivers accepts named unapproved licenses for one
+# package, for a while. Every waiver must expire, and a blocked license is
+# never waived:
+#
+#   "license_waivers": {
+#     "pypi/ansible-core": {
+#       "licenses": ["GPL-3.0-or-later"],      # required: only these identifiers
+#       "reason":   "run as a CLI tool, not linked or redistributed (LEGAL-42)",
+#       "expires":  "2027-06-01"               # required, YYYY-MM-DD (UTC, exclusive)
+#     }
+#   }
 
 import rego.v1
 
@@ -29,6 +41,7 @@ deny contains msg if {
 	not compound(expr)
 	not approved_license(expr)
 	not blocked_license(expr)
+	not waived_license(expr)
 	msg := sprintf("unapproved license: %s (package: %s) — submit for review", [expr, pkg_ref])
 }
 
@@ -38,7 +51,7 @@ deny contains msg if {
 	compound(expr)
 	not satisfiable(expr)
 	blocked := [id | some id in license_ids(expr); blocked_license(id)]
-	unapproved := [id | some id in license_ids(expr); not approved_license(id); not blocked_license(id)]
+	unapproved := [id | some id in license_ids(expr); not permitted_license(id); not blocked_license(id)]
 	msg := sprintf(
 		"license expression not satisfiable with approved licenses: %s (package: %s; blocked: %v; unapproved: %v)",
 		[expr, pkg_ref, blocked, unapproved],
@@ -82,6 +95,47 @@ choices(expr) := [license_ids(expr)] if regex.match(`[()]`, expr)
 satisfiable(expr) if {
 	some choice in choices(expr)
 	every id in choice {
-		approved_license(id)
+		permitted_license(id)
 	}
+}
+
+# Approved, or waived for this package.
+permitted_license(id) if approved_license(id)
+
+permitted_license(id) if waived_license(id)
+
+waived_license(id) if {
+	not blocked_license(id)
+	some ref, waiver in cfg_license_waivers
+	pkg_is(ref)
+	time.now_ns() < waiver_expiry_ns(waiver)
+	some allowed in waiver.licenses
+	lower(trim_space(allowed)) == lower(trim_space(id))
+}
+
+# License waivers that are malformed, expired or name a blocked license are
+# reported, like vulnerability waivers. They do not deny on their own.
+waiver_problems contains msg if {
+	some ref, waiver in cfg_license_waivers
+	not waiver_expiry_ns(waiver)
+	msg := sprintf("license waiver for %s has no valid \"expires\" date (YYYY-MM-DD): ignored", [ref])
+}
+
+waiver_problems contains msg if {
+	some ref, waiver in cfg_license_waivers
+	waiver_expiry_ns(waiver) <= time.now_ns()
+	msg := sprintf("license waiver for %s expired on %s: ignored", [ref, waiver.expires])
+}
+
+waiver_problems contains msg if {
+	some ref, waiver in cfg_license_waivers
+	not is_array(object.get(waiver, "licenses", null))
+	msg := sprintf("license waiver for %s has no \"licenses\" list: ignored", [ref])
+}
+
+waiver_problems contains msg if {
+	some ref, waiver in cfg_license_waivers
+	some id in waiver.licenses
+	blocked_license(id)
+	msg := sprintf("license waiver for %s names blocked license %s: a blocked license is never waived", [ref, id])
 }

@@ -2,18 +2,22 @@
 
 Copy-pasteable policy data for gated. Each file is a complete JSON object
 that is merged into the daemon's `data.json`; see the
-[Waivers](https://github.com/muratcanozdemir/gated#waivers) section for what every field means.
+[Waivers](https://github.com/muratcanozdemir/gated#waivers) and
+[License waivers](https://github.com/muratcanozdemir/gated#license-waivers)
+sections for what every field means.
 
 | File | What it shows |
 |------|---------------|
 | [`waivers/one-package.json`](waivers/one-package.json) | One vulnerability waived for one npm package |
 | [`waivers/several-ecosystems.json`](waivers/several-ecosystems.json) | Several waivers: PyPI, Maven (`groupId:artifactId`), and one for every package |
 | [`waivers/dependency.json`](waivers/dependency.json) | A vulnerability in a dependency (gopls and golang.org/x/net) |
+| [`waivers/license.json`](waivers/license.json) | An unapproved license (GPL-3.0-or-later) accepted for one PyPI package |
 
 ## Adding a waiver
 
-Before you start, edit the example: put your own vulnerability ID, packages,
-`reason` and an `expires` date in the future. A waiver whose date has passed
+Before you start, edit the example: put your own vulnerability ID and
+packages (for a license waiver: the package and its licenses), `reason` and
+an `expires` date in the future. A waiver whose date has passed
 is ignored.
 
 ### 1. Merge it into `data.json`
@@ -39,8 +43,9 @@ jq -s '.[0] * .[1]' "$POLICY/data.json.bak" one-package.json | sudo tee "$POLICY
 ```
 
 `jq`'s `*` keeps the waivers you already have and adds the new ones. If a
-vulnerability ID is already waived, its fields are replaced by the example's,
-and `packages` is replaced, not extended.
+vulnerability ID (or, for a license waiver, a package) is already waived, its
+fields are replaced by the example's, and `packages` or `licenses` is
+replaced, not extended.
 
 ### 2. Check it
 
@@ -49,8 +54,9 @@ gated -validate -config ~/.config/gated/config.yaml    # system: /etc/gated/conf
 ```
 
 It prints `config and policies OK` even if a waiver is broken. Look above
-that line for `WARN` lines saying `expired on` or `has no valid "expires"
-date`: those waivers do nothing.
+that line for `WARN` lines saying `expired on`, `has no valid "expires"
+date`, `has no "licenses" list` or `names blocked license`: those waivers do
+nothing.
 
 ### 3. Reload the daemon
 

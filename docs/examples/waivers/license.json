@@ -1,0 +1,9 @@
+{
+  "license_waivers": {
+    "pypi/ansible-core": {
+      "licenses": ["GPL-3.0-or-later"],
+      "reason": "run as a CLI tool to provision hosts, not linked or redistributed (LEGAL-42)",
+      "expires": "2027-06-01"
+    }
+  }
+}

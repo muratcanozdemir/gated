@@ -106,13 +106,15 @@ one_run() {
 	local n=$1
 	RUN_DIR="$RIDE_DIR/run$n"
 	UNIT="gated-ride-$$-$n"
-	mkdir -p "$RUN_DIR"/{out,uv,gomod,m2/repository,buildrepo,npm,bun,yarn-berry/cache,yarn-classic,cargo,verdicts,work}
+	mkdir -p "$RUN_DIR"/{out,policy,uv,gomod,m2/repository,buildrepo,npm,bun,yarn-berry/cache,yarn-classic,cargo,verdicts,work}
 	SINCE=0
 	results=()
 	local failures_before=$failures
 
 	(cd "$ROOT" && go build -trimpath -ldflags "-X main.version=ride-$(git rev-parse --short HEAD)" \
 		-o "$RUN_DIR/gated" ./cmd/gated) || { echo "ride: build failed" >&2; exit 2; }
+	# A copy of the checkout's policy, which a check may add waivers to.
+	cp "$ROOT"/policy/*.rego "$ROOT"/policy/data.json "$RUN_DIR/policy/"
 	cat > "$RUN_DIR/config.yaml" <<EOF
 watch_paths:
   - {path: $RUN_DIR/uv,     ecosystem: pypi}
@@ -125,7 +127,7 @@ watch_paths:
   - {path: $RUN_DIR/yarn-classic, ecosystem: npm}
   - {path: $RUN_DIR/cargo,  ecosystem: cargo}
 tools: {syft: $SYFT, grype: $GRYPE}
-policy_dir: $ROOT/policy
+policy_dir: $RUN_DIR/policy
 verdict_dir: $RUN_DIR/verdicts
 watcher_mode: quarantine
 warn_only: false
@@ -161,6 +163,18 @@ EOF
 		check "uv busy install (~40 packages): no hang (<= 120s)" "$(le "$bsecs" 120)" "${bsecs}s rc=$brc"
 		check "uv busy install: requests-toolbelt allowed (Apache 2.0 text)" \
 			"$([ "$(wait_verdict requests-toolbelt 1.0.0 5)" = ALLOWED ] && echo 1 || echo 0)" "verdict=$(verdict requests-toolbelt 1.0.0)"
+		# A license waiver lets in an unapproved license for one package,
+		# once the daemon reloads.
+		denied_piped "uv ansible-core 2.22.1 (GPL-3.0-or-later)" ansible-core 2.22.1 60 "${uvi[@]}" --no-deps --target t6 'ansible-core==2.22.1'
+		local policy_data="$RUN_DIR/policy/data.json"
+		jq --arg exp "$(date -u -d '+1 year' +%F)" \
+			'.license_waivers["pypi/ansible-core"] = {licenses: ["GPL-3.0-or-later"], reason: "ride", expires: $exp}' \
+			"$policy_data" > "$policy_data.new" && mv "$policy_data.new" "$policy_data"
+		since_now
+		systemctl --user kill -s HUP "$UNIT"
+		for ((i = 0; i < 60; i++)); do journal | tail -n +"$((SINCE + 1))" | grep -q 'policy reload complete' && break; sleep 0.5; done
+		check "license waiver: daemon reloaded" "$(journal | tail -n +"$((SINCE + 1))" | grep -q 'policy reload complete' && echo 1 || echo 0)" ""
+		allowed_piped "uv ansible-core 2.22.1, license waived" ansible-core 2.22.1 60 "${uvi[@]}" --no-deps --target t7 'ansible-core==2.22.1'
 	else
 		results+=("skip  uv not installed")
 	fi

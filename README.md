@@ -254,6 +254,54 @@ are understood: `MIT OR GPL-3.0-only` passes (you may choose MIT),
 `MIT AND GPL-3.0-only` does not; with parentheses every identifier must be
 approved (conservative).
 
+#### License waivers
+
+Accept an unapproved license for one package, for a while, with a waiver in
+`license_waivers`, keyed by package. A ready-to-merge file is in
+[`docs/examples/waivers/license.json`](https://github.com/muratcanozdemir/gated/tree/main/docs/examples/waivers/license.json).
+
+`pip install ansible-core` is denied:
+
+```
+unapproved license: GPL-3.0-or-later (package: ansible-core@2.22.1) — submit for review
+```
+
+Ansible is run as a command-line tool, not linked into or shipped with your
+code, so legal approves GPL-3.0-or-later for it, and only for it:
+
+```json
+"license_waivers": {
+  "pypi/ansible-core": {
+    "licenses": ["GPL-3.0-or-later"],
+    "reason": "run as a CLI tool to provision hosts, not linked or redistributed (LEGAL-42)",
+    "expires": "2027-06-01"
+  }
+}
+```
+
+| Field | Required | Meaning |
+|-------|----------|---------|
+| `licenses` | yes | The license identifiers accepted for this package, as the denial names them. |
+| `reason` | no, but write one | Why it is accepted, who approved it; for the next reader, not checked. |
+| `expires` | yes | `YYYY-MM-DD`, UTC, exclusive, as for vulnerability waivers. |
+
+- The key is `<ecosystem>/<name>`, named as in a vulnerability waiver's
+  `packages`, and compared in canonical form (`pypi/Ansible_Core` is
+  `pypi/ansible-core`).
+- Only the listed identifiers are waived, compared case-insensitively. Any
+  other unapproved license the package has is still denied. In an expression,
+  a waived identifier counts as approved: with GPL-3.0-or-later waived,
+  `MIT AND GPL-3.0-or-later` and `EPL-2.0 OR GPL-3.0-or-later` pass.
+- A blocked license (`blocked_licenses`) is never waived, and a package with
+  no detected license is still denied.
+- Expired, undated or misdated waivers, waivers without `licenses` and
+  waivers naming a blocked license are ignored and logged as warnings at
+  startup, on reload and by `gated -validate`, for example
+  `license waiver for pypi/ansible-core expired on 2027-06-01: ignored`.
+- Apply it like a vulnerability waiver: edit `data.json`, check with
+  `gated -validate`, reload the daemon (see
+  [Applying and checking waivers](#applying-and-checking-waivers)).
+
 ### vulnerability.rego
 
 Severity-gated with nuance:
@@ -325,8 +373,8 @@ the steps to add one, are in [`docs/examples`](https://github.com/muratcanozdemi
 - For a vulnerability in a dependency, the entry is still the package being
   installed, the one that carries it, not the dependency.
 - A waived vulnerability no longer counts towards `max_total_vulnerabilities`.
-  Waivers touch only the vulnerability rules: a denied license or a blocked
-  package stays denied.
+  Vulnerability waivers touch only the vulnerability rules: a denied license
+  (see [License waivers](#license-waivers)) or a blocked package stays denied.
 - One key per ID: a vulnerability cannot have two waivers with different
   dates. List every package under one waiver and give it the later date.
 

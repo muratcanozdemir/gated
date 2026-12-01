@@ -110,3 +110,89 @@ test_missing_license_lists_in_data_deny_everything if {
 		with data.approved_licenses as null
 		with data.blocked_licenses as null
 }
+
+# --- license waivers ---
+
+lic_now := time.parse_ns("2006-01-02", "2026-06-15")
+
+lic_waiver(extra) := object.union({"licenses": ["GPL-3.0-or-later"], "reason": "CLI tool", "expires": "2026-07-01"}, extra)
+
+test_license_waiver_allows if {
+	count(gate.deny) == 0 with input as lic_input(["GPL-3.0-or-later"])
+		with data.license_waivers as {"pypi/somepkg": lic_waiver({})}
+		with time.now_ns as lic_now
+}
+
+# Package names are compared in canonical form; license IDs case-insensitively.
+test_license_waiver_matches_canonical_name_and_case if {
+	count(gate.deny) == 0 with input as lic_input(["gpl-3.0-OR-later"])
+		with data.license_waivers as {"pypi/SomePkg": lic_waiver({})}
+		with time.now_ns as lic_now
+}
+
+test_license_waiver_only_for_its_package if {
+	other := object.union(lic_input(["GPL-3.0-or-later"]), {"package": {"ecosystem": "pypi", "name": "otherpkg", "version": "1.0.0"}})
+	count(gate.deny) == 1 with input as other
+		with data.license_waivers as {"pypi/somepkg": lic_waiver({})}
+		with time.now_ns as lic_now
+	count(gate.deny) == 1 with input as lic_input(["GPL-3.0-or-later"])
+		with data.license_waivers as {"npm/somepkg": lic_waiver({})}
+		with time.now_ns as lic_now
+}
+
+test_license_waiver_only_for_its_licenses if {
+	gate.deny == {"unapproved license: LGPL-3.0-only (package: somepkg@1.0.0) — submit for review"} with input as lic_input(["GPL-3.0-or-later", "LGPL-3.0-only"])
+		with data.license_waivers as {"pypi/somepkg": lic_waiver({})}
+		with time.now_ns as lic_now
+}
+
+test_license_waiver_satisfies_compound if {
+	count(gate.deny) == 0 with input as lic_input(["MIT AND GPL-3.0-or-later"])
+		with data.license_waivers as {"pypi/somepkg": lic_waiver({})}
+		with time.now_ns as lic_now
+	count(gate.deny) == 0 with input as lic_input(["EPL-2.0 OR GPL-3.0-or-later"])
+		with data.license_waivers as {"pypi/somepkg": lic_waiver({})}
+		with time.now_ns as lic_now
+}
+
+test_license_waiver_never_waives_blocked if {
+	waivers := {"pypi/somepkg": lic_waiver({"licenses": ["AGPL-3.0-only"]})}
+	gate.deny == {"blocked license: AGPL-3.0-only (package: somepkg@1.0.0)"} with input as lic_input(["AGPL-3.0-only"])
+		with data.license_waivers as waivers
+		with time.now_ns as lic_now
+	gate.waiver_problems == {"license waiver for pypi/somepkg names blocked license AGPL-3.0-only: a blocked license is never waived"} with data.license_waivers as waivers
+		with time.now_ns as lic_now
+}
+
+test_license_waiver_does_not_lift_no_license if {
+	count(gate.deny) == 1 with input as lic_input([])
+		with data.license_waivers as {"pypi/somepkg": lic_waiver({})}
+		with time.now_ns as lic_now
+}
+
+test_expired_license_waiver_ignored if {
+	waivers := {"pypi/somepkg": lic_waiver({"expires": "2026-06-15"})}
+	count(gate.deny) == 1 with input as lic_input(["GPL-3.0-or-later"])
+		with data.license_waivers as waivers
+		with time.now_ns as lic_now
+	gate.waiver_problems == {"license waiver for pypi/somepkg expired on 2026-06-15: ignored"} with data.license_waivers as waivers
+		with time.now_ns as lic_now
+}
+
+test_license_waiver_without_expiry_ignored if {
+	waivers := {"pypi/somepkg": {"licenses": ["GPL-3.0-or-later"]}}
+	count(gate.deny) == 1 with input as lic_input(["GPL-3.0-or-later"])
+		with data.license_waivers as waivers
+		with time.now_ns as lic_now
+	gate.waiver_problems == {"license waiver for pypi/somepkg has no valid \"expires\" date (YYYY-MM-DD): ignored"} with data.license_waivers as waivers
+		with time.now_ns as lic_now
+}
+
+test_license_waiver_without_licenses_ignored if {
+	waivers := {"pypi/somepkg": {"expires": "2026-07-01"}}
+	count(gate.deny) == 1 with input as lic_input(["GPL-3.0-or-later"])
+		with data.license_waivers as waivers
+		with time.now_ns as lic_now
+	gate.waiver_problems == {"license waiver for pypi/somepkg has no \"licenses\" list: ignored"} with data.license_waivers as waivers
+		with time.now_ns as lic_now
+}
