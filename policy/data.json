@@ -156,5 +156,6 @@
   "critical_cvss": 9.0,
   "max_total_vulnerabilities": 15,
   "vulnerability_waivers": {},
+  "license_waivers": {},
   "require_clean_scan": false
 }

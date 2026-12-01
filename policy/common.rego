@@ -54,6 +54,15 @@ normalize_name(eco, name) := name if not eco in {"pypi", "npm"}
 
 pkg_name := normalize_name(pkg.ecosystem, pkg.name)
 
+# ref ("<ecosystem>/<name>", as waivers name packages) is the package being
+# scanned. The name is compared in canonical form, and may contain "/"
+# (npm scopes, Go module paths).
+pkg_is(ref) if {
+	parts := split(ref, "/")
+	parts[0] == pkg.ecosystem
+	normalize_name(pkg.ecosystem, concat("/", array.slice(parts, 1, count(parts)))) == pkg_name
+}
+
 # --- data.json knobs with defaults ---
 
 default cfg_approved_licenses := []
@@ -95,6 +104,10 @@ cfg_known_exploited_cves := data.known_exploited_cves
 default cfg_vulnerability_waivers := {}
 
 cfg_vulnerability_waivers := data.vulnerability_waivers
+
+default cfg_license_waivers := {}
+
+cfg_license_waivers := data.license_waivers
 
 default cfg_require_clean_scan := false
 
