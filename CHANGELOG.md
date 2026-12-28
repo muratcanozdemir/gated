@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.2.1](https://github.com/muratcanozdemir/gated/compare/v1.2.0...v1.2.1) (2026-12-28)
+
+
+### Bug Fixes
+
+* judge every source archive suffix pip accepts ([8921a0e](https://github.com/muratcanozdemir/gated/commit/8921a0ec459b1a63916e3243fa60505ceb2404d1))
+* judge zip, tar, tar.bz2 and tar.xz source distributions ([88ccc83](https://github.com/muratcanozdemir/gated/commit/88ccc83fa615529e1857ffd7b28e59a3676d3e07))
+
 ## [1.2.0](https://github.com/muratcanozdemir/gated/compare/v1.1.1...v1.2.0) (2026-12-01)
 
 
