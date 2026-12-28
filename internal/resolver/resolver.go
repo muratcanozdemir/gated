@@ -32,11 +32,14 @@ func Resolve(path, ecosystem string) *Package {
 	}
 }
 
+// sdistSuffixes are the source distribution formats pip installs.
+var sdistSuffixes = []string{".tar.gz", ".tgz", ".tar.bz2", ".tar.xz", ".tar", ".zip"}
+
 // resolvePyPI handles:
 //
 //	~/.cache/uv/wheels-v1/{hash}/{name}-{version}-{abi}-{platform}.whl
 //	~/.cache/pip/wheels/{a}/{b}/{hash}/{name}-{version}-*.whl
-//	~/.cache/uv/archive-v0/{hash}/{name}-{version}.tar.gz
+//	~/.cache/uv/archive-v0/{hash}/{name}-{version}.tar.gz (or another of sdistSuffixes)
 func resolvePyPI(path string) *Package {
 	base := filepath.Base(path)
 
@@ -53,8 +56,11 @@ func resolvePyPI(path string) *Package {
 		}
 	}
 
-	if before, ok := strings.CutSuffix(base, ".tar.gz"); ok {
-		trimmed := before
+	for _, suffix := range sdistSuffixes {
+		trimmed, ok := strings.CutSuffix(base, suffix)
+		if !ok {
+			continue
+		}
 		if idx := strings.LastIndex(trimmed, "-"); idx > 0 {
 			return &Package{
 				Ecosystem: "pypi",

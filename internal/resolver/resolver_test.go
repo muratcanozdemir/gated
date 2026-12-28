@@ -38,6 +38,26 @@ func TestResolvePyPI(t *testing.T) {
 			},
 		},
 		{
+			name:    "sdist zip",
+			path:    "/home/user/.cache/pip/x/requests-2.32.0.zip",
+			wantPkg: &Package{Ecosystem: "pypi", Name: "requests", Version: "2.32.0"},
+		},
+		{
+			name:    "sdist bzip2",
+			path:    "/home/user/.cache/pip/x/requests-2.32.0.tar.bz2",
+			wantPkg: &Package{Ecosystem: "pypi", Name: "requests", Version: "2.32.0"},
+		},
+		{
+			name:    "sdist xz",
+			path:    "/home/user/.cache/pip/x/typing_extensions-4.12.0.tar.xz",
+			wantPkg: &Package{Ecosystem: "pypi", Name: "typing-extensions", Version: "4.12.0"},
+		},
+		{
+			name:    "sdist plain tar",
+			path:    "/home/user/.cache/pip/x/requests-2.32.0.tar",
+			wantPkg: &Package{Ecosystem: "pypi", Name: "requests", Version: "2.32.0"},
+		},
+		{
 			name:    "non-artifact",
 			path:    "/home/user/.cache/uv/some-metadata.json",
 			wantPkg: nil,
