@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 )
@@ -42,9 +43,10 @@ func unpack(path string) (dir string, cleanup func(), err error) {
 		extract = unzip
 	case strings.HasSuffix(name, ".tar.gz"), strings.HasSuffix(name, ".tgz"), strings.HasSuffix(name, ".crate"):
 		extract = untarGz
-	case strings.HasSuffix(name, ".tar.bz2"):
+	case hasAnySuffix(name, ".tar.bz2", ".tbz"):
 		extract = untarBz2
-	case strings.HasSuffix(name, ".tar.xz"):
+	case hasAnySuffix(name, ".tar.xz", ".txz", ".tlz", ".tar.lz", ".tar.lzma"):
+		// pip reads all of these as xz or lzma, and so does xz.
 		extract = untarXz
 	case strings.HasSuffix(name, ".tar"):
 		extract = untarPlain
@@ -62,6 +64,10 @@ func unpack(path string) (dir string, cleanup func(), err error) {
 		return "", func() {}, fmt.Errorf("unpack %s: %w", filepath.Base(path), err)
 	}
 	return dir, cleanup, nil
+}
+
+func hasAnySuffix(name string, suffixes ...string) bool {
+	return slices.ContainsFunc(suffixes, func(s string) bool { return strings.HasSuffix(name, s) })
 }
 
 // budget tracks what an extraction may still write.
