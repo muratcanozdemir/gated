@@ -32,14 +32,20 @@ func Resolve(path, ecosystem string) *Package {
 	}
 }
 
-// sdistSuffixes are the source distribution formats pip installs.
-var sdistSuffixes = []string{".tar.gz", ".tgz", ".tar.bz2", ".tar.xz", ".tar", ".zip"}
+// SdistSuffixes are the source distribution formats pip installs: its
+// ARCHIVE_EXTENSIONS (pip/_internal/utils/filetypes.py) without ".whl".
+var SdistSuffixes = []string{
+	".tar.gz", ".tgz",
+	".tar.bz2", ".tbz",
+	".tar.xz", ".txz", ".tlz", ".tar.lz", ".tar.lzma",
+	".tar", ".zip",
+}
 
 // resolvePyPI handles:
 //
 //	~/.cache/uv/wheels-v1/{hash}/{name}-{version}-{abi}-{platform}.whl
 //	~/.cache/pip/wheels/{a}/{b}/{hash}/{name}-{version}-*.whl
-//	~/.cache/uv/archive-v0/{hash}/{name}-{version}.tar.gz (or another of sdistSuffixes)
+//	~/.cache/uv/archive-v0/{hash}/{name}-{version}.tar.gz (or another of SdistSuffixes)
 func resolvePyPI(path string) *Package {
 	base := filepath.Base(path)
 
@@ -56,7 +62,7 @@ func resolvePyPI(path string) *Package {
 		}
 	}
 
-	for _, suffix := range sdistSuffixes {
+	for _, suffix := range SdistSuffixes {
 		trimmed, ok := strings.CutSuffix(base, suffix)
 		if !ok {
 			continue

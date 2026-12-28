@@ -3,6 +3,8 @@ package watcher
 import (
 	"testing"
 
+	"github.com/muratcanozdemir/gated/internal/resolver"
+
 	"github.com/muratcanozdemir/gated/internal/config"
 )
 
@@ -80,6 +82,19 @@ func TestIsArtifactFile(t *testing.T) {
 	for _, tt := range tests {
 		if got := isArtifactFile(tt.path); got != tt.want {
 			t.Errorf("isArtifactFile(%q) = %v, want %v", tt.path, got, tt.want)
+		}
+	}
+}
+
+// Every format pip installs must be both looked at and named.
+func TestEverySdistIsWatchedAndNamed(t *testing.T) {
+	for _, suffix := range resolver.SdistSuffixes {
+		path := "/cache/requests-2.32.0" + suffix
+		if !isArtifactFile(path) {
+			t.Errorf("%s: not watched", suffix)
+		}
+		if pkg := resolver.Resolve(path, "pypi"); pkg == nil || pkg.Version != "2.32.0" {
+			t.Errorf("%s: resolved to %+v", suffix, pkg)
 		}
 	}
 }

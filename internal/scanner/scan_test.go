@@ -134,6 +134,22 @@ func TestUnpack_Sdist(t *testing.T) {
 	}
 }
 
+// Whatever the resolver names as an sdist must be unpacked, or the scanners
+// read nothing in it.
+func TestUnpack_EverySdistSuffix(t *testing.T) {
+	for _, suffix := range resolver.SdistSuffixes {
+		src := filepath.Join(t.TempDir(), "x-1.0"+suffix)
+		if err := os.WriteFile(src, []byte("not an archive"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		dir, cleanup, err := unpack(src)
+		cleanup()
+		if dir == "" && err == nil {
+			t.Errorf("%s: left packed, silently", suffix)
+		}
+	}
+}
+
 // The same sdist in the other formats pip installs. Go has no bzip2 or xz
 // writer, so the system tools compress.
 func TestUnpack_OtherSdistFormats(t *testing.T) {

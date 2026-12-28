@@ -3,6 +3,7 @@ package watcher
 import (
 	"log/slog"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -86,10 +87,12 @@ func isArtifactFile(path string) bool {
 	case ".whl", ".tar", ".gz", ".zip", ".jar", ".crate", ".tgz", ".egg":
 		return true
 	}
-	// Source distributions pip also accepts. The full double extension, so
+	// Source distributions pip also accepts. Matched as whole suffixes, so
 	// that other .bz2 and .xz files are not held.
 	lower := strings.ToLower(path)
-	return strings.HasSuffix(lower, ".tar.bz2") || strings.HasSuffix(lower, ".tar.xz")
+	return slices.ContainsFunc(resolver.SdistSuffixes, func(suffix string) bool {
+		return strings.HasSuffix(lower, suffix)
+	})
 }
 
 // startSeenPruner periodically prunes a quarantine.Engine's dedup cache so
