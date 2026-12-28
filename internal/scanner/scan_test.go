@@ -156,7 +156,7 @@ func TestUnpack_OtherSdistFormats(t *testing.T) {
 				if _, err := exec.LookPath(tool); err != nil {
 					t.Skipf("%s not installed", tool)
 				}
-				cmd := exec.Command(tool, "--stdout")
+				cmd := exec.CommandContext(t.Context(), tool, "--stdout")
 				cmd.Stdin = bytes.NewReader(data)
 				out, err := cmd.Output()
 				if err != nil {
