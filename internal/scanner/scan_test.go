@@ -7,6 +7,7 @@ import (
 	"compress/gzip"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -130,6 +131,60 @@ func TestUnpack_Sdist(t *testing.T) {
 	}
 	if got := readFile(t, filepath.Join(dir, "PyYAML-5.3.1", "PKG-INFO")); !strings.Contains(got, "MIT") {
 		t.Fatalf("PKG-INFO = %q", got)
+	}
+}
+
+// The same sdist in the other formats pip installs. Go has no bzip2 or xz
+// writer, so the system tools compress.
+func TestUnpack_OtherSdistFormats(t *testing.T) {
+	for suffix, tool := range map[string]string{".tar": "", ".tar.bz2": "bzip2", ".tar.xz": "xz"} {
+		t.Run(suffix, func(t *testing.T) {
+			var buf bytes.Buffer
+			tw := tar.NewWriter(&buf)
+			body := "Name: PyYAML\nLicense: MIT\n"
+			if err := tw.WriteHeader(&tar.Header{Name: "PyYAML-5.3.1/PKG-INFO", Mode: 0o644, Size: int64(len(body)), Typeflag: tar.TypeReg}); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := tw.Write([]byte(body)); err != nil {
+				t.Fatal(err)
+			}
+			if err := tw.Close(); err != nil {
+				t.Fatal(err)
+			}
+			data := buf.Bytes()
+			if tool != "" {
+				if _, err := exec.LookPath(tool); err != nil {
+					t.Skipf("%s not installed", tool)
+				}
+				cmd := exec.Command(tool, "--stdout")
+				cmd.Stdin = bytes.NewReader(data)
+				out, err := cmd.Output()
+				if err != nil {
+					t.Fatal(err)
+				}
+				data = out
+			}
+			src := filepath.Join(t.TempDir(), "PyYAML-5.3.1"+suffix)
+			if err := os.WriteFile(src, data, 0o644); err != nil {
+				t.Fatal(err)
+			}
+			dir, cleanup, err := unpack(src)
+			defer cleanup()
+			if err != nil || dir == "" {
+				t.Fatalf("unpack: %q, %v", dir, err)
+			}
+			if got := readFile(t, filepath.Join(dir, "PyYAML-5.3.1", "PKG-INFO")); got != body {
+				t.Fatalf("PKG-INFO = %q", got)
+			}
+			if tool != "" {
+				if err := os.WriteFile(src, data[:len(data)/2], 0o644); err != nil {
+					t.Fatal(err)
+				}
+				if _, _, err := unpack(src); err == nil {
+					t.Error("a truncated archive must be an error")
+				}
+			}
+		})
 	}
 }
 

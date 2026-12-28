@@ -86,8 +86,10 @@ func isArtifactFile(path string) bool {
 	case ".whl", ".tar", ".gz", ".zip", ".jar", ".crate", ".tgz", ".egg":
 		return true
 	}
-	// Handle .tar.gz (double extension).
-	return strings.HasSuffix(strings.ToLower(path), ".tar.gz")
+	// Source distributions pip also accepts. The full double extension, so
+	// that other .bz2 and .xz files are not held.
+	lower := strings.ToLower(path)
+	return strings.HasSuffix(lower, ".tar.bz2") || strings.HasSuffix(lower, ".tar.xz")
 }
 
 // startSeenPruner periodically prunes a quarantine.Engine's dedup cache so

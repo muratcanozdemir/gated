@@ -3,13 +3,17 @@ package scanner
 import (
 	"archive/tar"
 	"archive/zip"
+	"compress/bzip2"
 	"compress/gzip"
+	"context"
 	"errors"
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 // Limits for unpacking an untrusted artifact before scanning it. A package
@@ -38,6 +42,12 @@ func unpack(path string) (dir string, cleanup func(), err error) {
 		extract = unzip
 	case strings.HasSuffix(name, ".tar.gz"), strings.HasSuffix(name, ".tgz"), strings.HasSuffix(name, ".crate"):
 		extract = untarGz
+	case strings.HasSuffix(name, ".tar.bz2"):
+		extract = untarBz2
+	case strings.HasSuffix(name, ".tar.xz"):
+		extract = untarXz
+	case strings.HasSuffix(name, ".tar"):
+		extract = untarPlain
 	default:
 		return "", func() {}, nil
 	}
@@ -152,9 +162,71 @@ func untarGz(src, dst string) error {
 		return err
 	}
 	defer gz.Close()
+	return untar(gz, dst)
+}
 
+func untarBz2(src, dst string) error {
+	f, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	return untar(bzip2.NewReader(f), dst)
+}
+
+func untarPlain(src, dst string) error {
+	f, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	return untar(f, dst)
+}
+
+// untarXz decompresses with the system's xz: the standard library has no xz
+// reader. Without xz the unpack fails, and the scan records that as an error.
+func untarXz(src, dst string) error {
+	f, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "xz", "--decompress", "--stdout")
+	cmd.Stdin = f
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		return err
+	}
+	if err := cmd.Start(); err != nil {
+		return fmt.Errorf("xz: %w", err)
+	}
+	err = untar(out, dst)
+	if err == nil {
+		// Read what follows the tar end marker, within the same cap, so
+		// that xz can finish and report a corrupt stream.
+		if _, err = io.CopyN(io.Discard, out, maxUnpackBytes); errors.Is(err, io.EOF) {
+			err = nil
+		} else if err == nil {
+			err = errUnpackLimit
+		}
+	}
+	if err != nil {
+		cancel()
+		_ = cmd.Wait()
+		return err
+	}
+	if err := cmd.Wait(); err != nil {
+		return fmt.Errorf("xz: %w", err)
+	}
+	return nil
+}
+
+func untar(r io.Reader, dst string) error {
 	b := newBudget()
-	tr := tar.NewReader(gz)
+	tr := tar.NewReader(r)
 	for {
 		h, err := tr.Next()
 		if errors.Is(err, io.EOF) {
